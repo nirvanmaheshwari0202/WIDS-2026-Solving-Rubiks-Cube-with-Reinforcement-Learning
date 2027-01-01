@@ -1,0 +1,641 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{subcaption}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\definecolor{codebg}{HTML}{F5F6F8}
+\definecolor{codekw}{HTML}{1F5FBF}
+\definecolor{codecm}{HTML}{5F6B76}
+\lstset{
+  language=Python, basicstyle=\ttfamily\small, backgroundcolor=\color{codebg},
+  keywordstyle=\color{codekw}, commentstyle=\color{codecm}\itshape,
+  showstringspaces=false, columns=fullflexible, keepspaces=true,
+  frame=single, rulecolor=\color{codebg}, framesep=5pt,
+  xleftmargin=6pt, xrightmargin=6pt, aboveskip=8pt, belowskip=8pt
+}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
+
+\title{Solving the Rubik's Cube with Reinforcement Learning\\[6pt]
+       \large Progress Report: Weeks 0, 1 and 2}
+\author{Nirvan Maheshwari\\[4pt]
+        \normalsize Winter in Data Science (WiDS) 2026, Analytics Club\\
+        \normalsize Mentors: Chirayu Jain and Piusa Das}
+\date{January 2027}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+The goal of this project is to train an agent to solve the $2\times2$ Rubik's
+Cube from scratch. This report covers the first three weeks. Week~0 covered
+Python, NumPy and Matplotlib and produced a working cube simulator with a model
+of how long each move takes. Week~1 studied the exploration--exploitation
+trade-off through multi-armed bandits (Chapter~2 of Sutton and Barto); five
+methods were implemented and compared, and UCB performed best on the bandits
+used. Week~2 introduced Markov Decision Processes and the Bellman equation,
+which will be used to turn the cube into an environment an agent can act in. The
+Week~0 and Week~1 notebooks are complete; the Week~2 coding exercises are still
+to be filled in.
+\end{abstract}
+
+\setcounter{tocdepth}{2}
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Overview}
+
+The $2\times2$ cube has $3{,}674{,}160$ positions when one corner is held fixed.
+The project works towards it one idea at a time: first the tools and the cube
+itself, then decision making with a single situation (bandits), then decision
+making where actions change the situation (MDPs), and finally planning and
+Q-learning on the cube.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l Y l@{}}
+\toprule
+\textbf{Week} & \textbf{Task} & \textbf{What it involves} & \textbf{Status} \\
+\midrule
+0 & \file{spiderman_blackout.ipynb} & Classes, plotting, loop-free NumPy, bonus & Complete \\
+0 & \file{cube_and_timing.ipynb} & Cube simulator and move-time model & Complete\textsuperscript{*} \\
+1 & \file{bandits.ipynb} & Five bandit methods, testbed, changing bandits & Complete \\
+2 & \file{mdps.ipynb} & Gridworld and FrozenLake as MDPs & Code pending \\
+2 & \file{speedcuber_cube.ipynb} & The cube as an RL environment & Code pending \\
+\bottomrule
+\end{tabularx}
+\caption{Tasks for Weeks 0--2. \textsuperscript{*}The move times used are the
+example data supplied with the notebook, not personal measurements.}
+\label{tab:status}
+\end{table}
+
+% =====================================================================
+\section{Week 0: Python, NumPy, Matplotlib and the Cube}
+
+\subsection{Concepts studied}
+
+\begin{itemize}
+  \item \textbf{Python basics:} data types, strings, conditionals, loops, lists,
+        tuples, dictionaries, sets, functions and exceptions. Dictionaries matter
+        later, because a table of values can be stored with the state as its key.
+  \item \textbf{Object-oriented programming:} classes, \texttt{\_\_init\_\_} and
+        \texttt{self}, methods, inheritance and composition. An RL environment is
+        naturally an object that holds a state and has methods that change it.
+  \item \textbf{NumPy:} array creation, reshaping, views and copies, fancy
+        indexing, boolean masks, broadcasting, aggregation along an axis, padding
+        and random numbers.
+  \item \textbf{Matplotlib:} line plots, subplots, bar charts, heatmaps,
+        annotations and learning curves.
+\end{itemize}
+
+\subsection{Task 1: Spider-Man: Blackout}
+
+This exercise practises all of the above on a $10\times10$ grid of threat levels.
+
+\begin{itemize}
+  \item \textbf{The \texttt{SpiderMan} class} tracks health, web fluid and
+        position. Web fluid cannot be overspent, health never drops below zero, and
+        distance is computed with \texttt{np.linalg.norm}.
+  \item \textbf{\texttt{plot\_mission}} draws the threat map as a heatmap with the
+        route on top, next to the cumulative threat along the route
+        (Figure~\ref{fig:spidey}).
+  \item \textbf{\texttt{route\_danger}, \texttt{nearest\_threat} and
+        \texttt{spawn\_drones}} are written without loops, using fancy indexing,
+        broadcasting, and \texttt{np.random.choice} with probabilities
+        proportional to threat.
+  \item \textbf{\texttt{neighbor\_threat} (bonus)} sums the four neighbours of every
+        cell by padding the grid with zeros and adding four shifted slices.
+\end{itemize}
+
+All self-checks in the notebook pass.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{spidey_map}
+  \caption{Threat map with the planned route (left) and the threat accumulated
+  along it (right). The route's total danger is 15.}
+  \label{fig:spidey}
+\end{figure}
+
+\subsection{Task 2: Building the cube}
+
+\paragraph{Representation.} The cube is an array of 24 stickers, four per face,
+with colours numbered 0 to 5. Only the R, U and F faces are turned, so the
+down-back-left corner never moves. Nothing is lost by this: turning the opposite
+face gives the same position up to a rotation of the whole cube.
+
+\paragraph{Moves as permutations.} A move only rearranges stickers, so it is
+stored as a list \texttt{perm} where \texttt{perm[new position] = old position}.
+Applying a move is then a single fancy-indexing step:
+
+\begin{lstlisting}
+new_state = state[R_PERM]
+\end{lstlisting}
+
+The U permutation was given. The R and F permutations were worked out from the
+sticker diagram (Figure~\ref{fig:cube}). Each quarter turn applied four times
+returns the cube to where it started, which is a useful correctness check.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.31\textwidth}\includegraphics[width=\linewidth]{cube_solved}\end{subfigure}\hfill
+  \begin{subfigure}{0.31\textwidth}\includegraphics[width=\linewidth]{cube_after_R}\end{subfigure}\hfill
+  \begin{subfigure}{0.31\textwidth}\includegraphics[width=\linewidth]{cube_after_F}\end{subfigure}
+  \caption{The unfolded cube when solved, after R, and after F.}
+  \label{fig:cube}
+\end{figure}
+
+\paragraph{The \texttt{Cube2x2} class.} There are nine moves: a quarter turn, a
+half turn (\texttt{2}) and an anticlockwise turn (\texttt{'}) for each of the three
+faces. The half and anticlockwise turns are the quarter turn applied two and three
+times. The class can apply a sequence such as \texttt{"R U R' U2"}, test whether
+every face has one colour, and scramble itself without turning the same face twice
+in a row. All 17 checks pass.
+
+\subsection{Task 3: Timing the moves}
+
+Speedcubers care about time rather than the number of moves. For each move, several
+stopwatch readings of 20 repetitions are divided by 20 and summarised by a mean
+$\mu$ and standard deviation $\sigma$. A realistic time for one move is then drawn as
+\[
+  T \sim \max\bigl(0.01,\; \mathcal{N}(\mu,\sigma^2)\bigr).
+\]
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+Move & R & R$'$ & R2 & U & U$'$ & U2 & F & F$'$ & F2 \\
+\midrule
+Mean time (s) & 0.245 & 0.255 & 0.405 & 0.210 & 0.222 & 0.360 & 0.327 & 0.345 & 0.516 \\
+\bottomrule
+\end{tabular}
+\caption{Mean time per move, computed from the notebook's example data.}
+\label{tab:times}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.66\textwidth]{move_times}
+  \caption{Move times with standard deviations. U moves are fastest and F moves
+  slowest, so the quickest solution need not be the shortest.}
+\end{figure}
+
+% =====================================================================
+\section{Week 1: Multi-Armed Bandits}
+
+\subsection{Theory: Chapter 2 of Sutton and Barto}
+\label{sec:ch2}
+
+\subsubsection{Evaluative feedback and the \texorpdfstring{$k$}{k}-armed bandit (Section 2.1)}
+
+Reinforcement learning uses feedback that \emph{evaluates} the action taken; it does
+not say what the correct action would have been. This is why an agent must explore.
+The simplest setting is the $k$-armed bandit: at each step choose one of $k$ actions
+and receive a reward drawn from a fixed distribution that depends on that action. The
+\textbf{value} of an action is its expected reward,
+\[
+  q_*(a) = \E\left[R_t \mid A_t = a\right].
+\]
+The agent does not know $q_*(a)$ and keeps an estimate $Q_t(a)$. Choosing the action
+with the highest estimate is \textbf{exploiting}; choosing any other is
+\textbf{exploring}. Exploiting gives the best expected reward on the next step, while
+exploring may give more in the long run. One action cannot do both, hence the conflict.
+
+\subsubsection{Action-value methods (Section 2.2)}
+
+The natural estimate is the \textbf{sample average},
+\[
+  Q_t(a) = \frac{\text{sum of rewards when } a \text{ was taken before } t}
+                {\text{number of times } a \text{ was taken before } t},
+\]
+which converges to $q_*(a)$ by the law of large numbers as $a$ is taken more and more.
+
+\begin{itemize}
+  \item \textbf{Greedy:} $A_t = \argmax_a Q_t(a)$, with ties broken randomly.
+  \item \textbf{$\varepsilon$-greedy:} act greedily with probability $1-\varepsilon$,
+        and pick uniformly among all actions with probability $\varepsilon$. Every
+        action keeps being tried, so every estimate converges.
+\end{itemize}
+
+Because a random pick can also land on the best arm, an $\varepsilon$-greedy agent that
+has identified it pulls it with probability $1-\varepsilon+\varepsilon/k$. For $k=10$
+this is $91\%$ with $\varepsilon=0.1$ and $99.1\%$ with $\varepsilon=0.01$.
+
+\subsubsection{The 10-armed testbed (Section 2.3)}
+
+To compare methods fairly, the book averages over 2000 random problems. In each,
+$q_*(a)\sim\mathcal{N}(0,1)$ for ten arms, and rewards are drawn from
+$\mathcal{N}(q_*(a),1)$. Greedy finds the best arm in only about a third of the
+problems, because an unlucky first sample can put it off that arm for good. The benefit
+of exploring depends on the task: it grows with noisier rewards, and even without noise
+it is needed if the values change over time.
+
+\subsubsection{Incremental implementation (Section 2.4)}
+
+Storing every reward is unnecessary. Let $Q_n$ be the estimate after $n-1$ rewards
+from one arm. Then
+\begin{align*}
+  Q_{n+1} &= \frac1n\sum_{i=1}^{n}R_i
+           = \frac1n\Bigl(R_n + (n-1)Q_n\Bigr)
+           = Q_n + \frac1n\bigl[R_n - Q_n\bigr].
+\end{align*}
+Only $Q_n$ and $n$ are needed. The notebook contains this proof with the index shifted
+by one. The rule is an instance of a pattern that appears throughout RL:
+\[
+  \text{NewEstimate} \leftarrow \text{OldEstimate}
+  + \text{StepSize}\,\bigl[\text{Target} - \text{OldEstimate}\bigr].
+\]
+
+\subsubsection{Nonstationary problems (Section 2.5)}
+
+If the true values drift, recent rewards should count more. Using a constant step size
+$\alpha\in(0,1]$ and expanding the recursion gives
+\[
+  Q_{n+1} = (1-\alpha)^n Q_1 + \sum_{i=1}^{n}\alpha(1-\alpha)^{n-i}R_i ,
+\]
+an \textbf{exponential recency-weighted average}: a reward's weight shrinks by a factor
+$1-\alpha$ with each later reward. Convergence with probability 1 requires
+\[
+  \sum_{n=1}^{\infty}\alpha_n = \infty
+  \qquad\text{and}\qquad
+  \sum_{n=1}^{\infty}\alpha_n^2 < \infty .
+\]
+The sample average ($\alpha_n=1/n$) satisfies both. A constant $\alpha$ fails the second,
+so its estimates never settle completely, which is exactly what is wanted when the
+problem keeps changing.
+
+\subsubsection{Optimistic initial values (Section 2.6)}
+
+Starting every estimate far too high (for example $+5$) makes even a greedy agent
+explore: each arm it tries is disappointing, so it moves on to the others. This is a
+simple trick for stationary problems. Its exploration is temporary, so it does not help
+when the task changes later.
+
+\subsubsection{Upper confidence bound (Section 2.7)}
+
+$\varepsilon$-greedy explores without preference. UCB explores arms according to how
+promising \emph{and} how uncertain they are:
+\[
+  A_t = \argmax_a\left[\,Q_t(a) + c\sqrt{\frac{\ln t}{N_t(a)}}\,\right].
+\]
+The bonus shrinks each time $a$ is chosen and grows slowly while it is not. The constant
+$c>0$ controls the amount of exploration, and untried arms are taken first. UCB often does
+well on bandits but is harder to extend to nonstationary problems and large state spaces.
+
+\subsubsection{Gradient bandits (Section 2.8)}
+
+Instead of values, this method learns a \textbf{preference} $H_t(a)$ for each action and
+chooses using a soft-max:
+\[
+  \pi_t(a) = \frac{e^{H_t(a)}}{\sum_{b=1}^{k}e^{H_t(b)}} .
+\]
+After reward $R_t$, with $\bar R_t$ the average reward so far,
+\begin{align*}
+  H_{t+1}(A_t) &= H_t(A_t) + \alpha\,(R_t-\bar R_t)\,\bigl(1-\pi_t(A_t)\bigr),\\
+  H_{t+1}(a)   &= H_t(a) - \alpha\,(R_t-\bar R_t)\,\pi_t(a)
+                 \qquad\text{for } a\neq A_t .
+\end{align*}
+Rewards above the baseline $\bar R_t$ make the chosen action more likely. The book shows
+this is stochastic gradient ascent on the expected reward. The baseline does not change
+the expected update, but it affects the variance and so the speed of learning.
+
+\subsubsection{Contextual bandits and summary (Sections 2.9--2.10)}
+
+If a clue tells the agent which bandit it is facing, it can learn a \textbf{policy}, a
+mapping from situations to actions. This \emph{associative search} sits between bandits
+and full RL. When actions also affect the next situation, we have the full problem, which
+is the subject of Week~2. In the book's parameter study, every method does best at an
+intermediate parameter value, and UCB performs best overall on the testbed.
+
+\subsection{Implementation}
+
+All methods were run for 1000 steps on one fixed set of ten bandits with unit-variance
+rewards. The best arm has mean $2.24$, which is the best possible average reward. Each
+action-value method shares the same core loop:
+
+\begin{lstlisting}
+if np.random.random() < epsilon:
+    a = np.random.randint(0, 10)     # explore
+else:
+    a = pick_best(estimates)         # exploit, ties broken at random
+r = bandits[a].pull()
+counts[a] += 1
+estimates[a] += (r - estimates[a]) / counts[a]
+\end{lstlisting}
+
+\subsection{Results}
+
+\paragraph{Choosing $\varepsilon$.} Figure~\ref{fig:eps} shows that no exploration is worst
+(average reward $1.16$): the agent can lock onto a mediocre arm after early luck. Too much
+is also costly ($1.47$ at $\varepsilon=0.5$), because half of the pulls stay random. The best
+values were $\varepsilon=0.05$ ($2.03$) and $0.1$ ($2.02$), too close to separate with 20 runs.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.48\textwidth}\includegraphics[width=\linewidth]{eps_greedy}\end{subfigure}\hfill
+  \begin{subfigure}{0.48\textwidth}\includegraphics[width=\linewidth]{eps_sweep}\end{subfigure}
+  \caption{$\varepsilon$-greedy: single runs (left), and average reward against
+  $\varepsilon$ over 20 runs each (right).}
+  \label{fig:eps}
+\end{figure}
+
+\paragraph{Optimistic values, UCB and gradient bandits.} Averages over 20 runs are in
+Table~\ref{tab:params}. The optimistic agent starts slowly and then overtakes
+$\varepsilon$-greedy. UCB is best with moderate $c$, while $c=5$ explores far too much. For
+the gradient bandit, $\alpha=0.4$ learns faster early on, but both step sizes end almost equal.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Method} & \textbf{Setting} & \textbf{Average reward (20 runs)} \\
+\midrule
+Optimistic greedy ($\alpha=0.1$) & $Q_1=5$ & 2.021 \\
+\midrule
+UCB & $c=0.5$ & 2.173 \\
+    & $c=1$   & 2.188 \\
+    & $c=2$   & 2.074 \\
+    & $c=5$   & 1.718 \\
+\midrule
+Gradient bandit & $\alpha=0.1$ & 2.063 \\
+                & $\alpha=0.4$ & 2.052 \\
+\bottomrule
+\end{tabular}
+\caption{Effect of each method's parameter. The best possible average is 2.24.}
+\label{tab:params}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.325\textwidth}\includegraphics[width=\linewidth]{optimistic}\end{subfigure}\hfill
+  \begin{subfigure}{0.325\textwidth}\includegraphics[width=\linewidth]{ucb_c}\end{subfigure}\hfill
+  \begin{subfigure}{0.325\textwidth}\includegraphics[width=\linewidth]{gradient}\end{subfigure}
+  \caption{Single runs of optimistic greedy (left), UCB for several $c$ (middle) and the
+  gradient bandit (right).}
+\end{figure}
+
+\paragraph{All methods compared.} The methods then competed 100 times on the same bandits
+(Table~\ref{tab:contest}). UCB had the highest average and the most wins, and even its worst
+run beat every other method's average. Greedy came second in wins despite the lowest
+average: when it happens to lock onto the best arm it wastes nothing, but otherwise it does
+badly. A single run therefore says very little.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Method} & \textbf{Average} & \textbf{Worst run} & \textbf{Wins (of 100)} \\
+\midrule
+Greedy                               & 1.452 & 0.376 & 22 \\
+$\varepsilon$-greedy ($\varepsilon=0.05$) & 2.007 & 1.528 & 7 \\
+Optimistic ($Q_1=5$)                 & 2.002 & 1.752 & 0 \\
+\textbf{UCB ($c=1$)}                 & \textbf{2.182} & \textbf{2.104} & \textbf{68} \\
+Gradient ($\alpha=0.1$)              & 2.025 & 1.628 & 3 \\
+\bottomrule
+\end{tabular}
+\caption{Results of 100 repeated contests on one set of bandits. The parameters were chosen
+on these same bandits, so a different set could change the ranking.}
+\label{tab:contest}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.52\textwidth]{all_methods}
+  \caption{One run of every method. Greedy is stuck on a poor arm in this run.}
+\end{figure}
+
+\paragraph{Recreating Figure 2.2.} The testbed was reproduced with 2000 different bandit
+problems, all simulated at once with NumPy. The results match the book's figure
+(Figure~\ref{fig:testbed}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Method} & \textbf{Average reward} & \textbf{Best arm chosen} \\
+\midrule
+$\varepsilon=0$ (greedy) & 1.03 & 34\% \\
+$\varepsilon=0.01$       & 1.32 & 60\% \\
+$\varepsilon=0.1$        & 1.38 & 80\% \\
+\bottomrule
+\end{tabular}
+\caption{10-armed testbed, averaged over the last 100 of 1000 steps.}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.56\textwidth]{testbed}
+  \caption{Recreation of Figure 2.2 of Sutton and Barto: average reward (top) and percentage
+  of optimal actions (bottom) over 2000 problems.}
+  \label{fig:testbed}
+\end{figure}
+
+\paragraph{Bonus: changing bandits.} Here every arm's mean takes a small random step
+(standard deviation $0.01$) after each pull, for 10{,}000 steps over 50 runs. The plain average
+leads for roughly the first 4000 steps, then the fixed step takes over. In the last 1000 steps
+the fixed step ($\alpha=0.1$) lost $0.24$ per step relative to the best arm, against $0.47$ for
+$1/n$, and it earned more in 35 of the 50 runs. This is the behaviour Section~2.5 predicts.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.52\textwidth]{nonstationary}
+  \caption{Changing bandits: a fixed step size tracks the drift better in the long run.}
+\end{figure}
+
+\subsection{What was learnt from Chapter 2}
+
+\begin{enumerate}
+  \item \textbf{Some exploration is essential, but too much is wasteful.} Every method has a
+        parameter that sets this balance, and intermediate values work best.
+  \item \textbf{How an agent explores matters.} Directing exploration towards uncertain arms
+        (UCB) beat exploring at random.
+  \item \textbf{One update rule covers many methods:} move the old estimate a step towards a
+        target. Q-learning in Week~4 has the same form.
+  \item \textbf{The step size decides what is remembered.} $1/n$ suits fixed problems and a
+        constant $\alpha$ suits changing ones.
+  \item \textbf{Results must be averaged over many runs,} since luck dominates a single run.
+\end{enumerate}
+
+% =====================================================================
+\section{Week 2: Markov Decision Processes}
+
+\subsection{Theory: Chapter 3 of Sutton and Barto}
+
+In a bandit, one pull has no effect on the next. On the cube, a wrong turn leads to a new
+position from which the agent must continue. A Markov Decision Process (MDP) describes this
+kind of problem.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=3.4cm, minimum height=0.95cm, fill=codebg},
+  >={Stealth[length=2.5mm]}]
+  \node[box] (agent) {Agent};
+  \node[box, below=1.3cm of agent] (env) {Environment};
+  \draw[->, thick] (agent.east) -- ++(1.5,0) |- node[pos=0.25, right] {action $A_t$} (env.east);
+  \draw[->, thick] (env.west) -- ++(-1.5,0) |-
+    node[pos=0.25, left, align=right] {state $S_{t+1}$\\reward $R_{t+1}$} (agent.west);
+\end{tikzpicture}
+\caption{The agent--environment loop.}
+\end{figure}
+
+\paragraph{Parts of an MDP.} States, actions, rewards, a discount factor $\gamma\in[0,1]$, and
+the dynamics
+\[
+  p(s',r\mid s,a) = \Pr\{S_{t+1}=s',\,R_{t+1}=r \mid S_t=s,\,A_t=a\}.
+\]
+
+\paragraph{Markov property.} The current state holds everything needed to predict what happens
+next; how the agent got there does not matter. The 24 stickers of the cube have this property.
+
+\paragraph{Return.} The agent maximises the total discounted reward, not just the next one:
+\[
+  G_t = R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \cdots = R_{t+1} + \gamma G_{t+1}.
+\]
+With $\gamma=0$ only the next reward counts; with $\gamma=1$ all rewards count equally, which
+requires episodes that end.
+
+\paragraph{Policies and values.} A policy $\pi(a\mid s)$ gives the probability of each action in
+each state. Its value function $v_\pi(s)=\E_\pi[G_t\mid S_t=s]$ is the expected return from $s$
+when following $\pi$.
+
+\paragraph{Bellman equation.} The recursive form of the return links the value of a state to the
+values of its successors:
+\[
+  v_\pi(s) = \sum_a \pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\,\bigl[r+\gamma v_\pi(s')\bigr].
+\]
+For the best possible policy, the average over actions becomes a maximum:
+\[
+  v_*(s) = \max_a \sum_{s',r}p(s',r\mid s,a)\,\bigl[r+\gamma v_*(s')\bigr].
+\]
+
+\paragraph{Worked example: the gridworld (Example 3.5).} On a $5\times5$ grid, every action from
+cell A gives $+10$ and jumps to A$'$; every action from B gives $+5$ and jumps to B$'$. Hitting a
+wall gives $-1$. For a random agent with $\gamma=0.9$, the book gives $v(A')=-1.3$ and
+$v(B')=0.4$, so
+\[
+  v(A) = 10 + 0.9(-1.3) \approx 8.8,
+  \qquad
+  v(B) = 5 + 0.9(0.4) \approx 5.4 .
+\]
+The book's table lists $v(B)=5.3$; the difference comes from using rounded values. A is worth
+less than its reward because A$'$ lies on the bottom edge, where a random agent often hits the
+wall. B is worth more than its reward because B$'$ has positive value.
+
+\subsection{Tasks for the week}
+
+The exercises below are set out in the two Week~2 notebooks. At the time of writing their code
+cells have not been filled in, so no results are reported.
+
+\paragraph{\texttt{mdps.ipynb}: MDPs on small examples.}
+\begin{itemize}
+  \item \textbf{Gridworld:} write the transition and reward rules, compute discounted returns,
+        and check the Bellman equation on all 25 cells.
+  \item \textbf{FrozenLake:} write out the full MDP for a slippery $4\times4$ lake, where the
+        chosen direction is followed only $1/3$ of the time and the agent slides to either side
+        otherwise. Compare it with the version inside Gymnasium.
+  \item \textbf{Episode loop:} write \texttt{run\_episode}, which lets any agent play in any
+        environment, and test three agents with it.
+\end{itemize}
+
+\paragraph{\texttt{speedcuber\_cube.ipynb}: the cube as an environment.} This joins the Week~0
+cube and timing model behind the same \texttt{reset}/\texttt{step} interface as Gymnasium.
+Table~\ref{tab:mdp} gives its design.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+& \textbf{FrozenLake} & \textbf{Speedcuber Cube} \\
+\midrule
+State & The cell the agent is in & The 24 stickers, as a tuple \\
+Number of states & 16 & 3{,}674{,}160 \\
+Actions & 4 directions & 9 moves (R, U, F; each in 3 forms) \\
+Transitions & Random (slippery ice) & Deterministic \\
+Reward & $+1$ at the goal, otherwise 0 & Minus the sampled move time, or $-1$ per move \\
+Episode ends & Goal or hole (or 100 steps) & Solved (or a move limit) \\
+\bottomrule
+\end{tabularx}
+\caption{FrozenLake and the cube described as MDPs.}
+\label{tab:mdp}
+\end{table}
+
+The move times stay hidden from the agent, which must discover them by acting, as with the
+bandits of Week~1. With $\gamma=1$, the return of a solved episode is minus the total solving
+time, so maximising return means solving as fast as possible.
+
+\paragraph{Shortest or fastest?} The notebook gives two solutions to the scramble
+\texttt{F2 R U2 F R2 F}. Their expected times follow from Table~\ref{tab:times}:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Solution} & \textbf{Moves} & \textbf{Expected time (s)} \\
+\midrule
+\texttt{F' R2 F' U2 R' F2} & 6 & 2.23 \\
+\texttt{U R U R U F' U}    & 7 & 1.68 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The longer solution is over half a second faster because it uses mostly quick U and R quarter
+turns. The cube and the actions are the same in both cases; only the choice of reward decides
+which solution is ``best''.
+
+% =====================================================================
+\section{Summary and Next Steps}
+
+The three weeks build on each other. Week~0 produced the cube and its move costs, Week~1 showed
+how to learn unknown values by trial and error, and Week~2 supplied the language for problems
+where actions have lasting consequences.
+
+\begin{itemize}
+  \item \textbf{Remaining from Week 2:} complete both notebooks and, if a cube is available,
+        replace the example timings with personal ones.
+  \item \textbf{Week 3:} value iteration and policy iteration, to find the best solution from
+        every position, both shortest and fastest.
+  \item \textbf{Week 4:} Q-learning, where the agent learns to solve the cube by trial and error
+        and is checked against the optimal solutions.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{sutton} R.~S. Sutton and A.~G. Barto, \emph{Reinforcement Learning: An Introduction},
+  2nd ed., MIT Press, 2018. Chapters 2 and 3.
+\bibitem{morales} M. Morales, \emph{Grokking Deep Reinforcement Learning}, Manning, 2020.
+  Chapter 2 (optional reading for Week 2).
+\bibitem{gym} Farama Foundation, \emph{Gymnasium documentation: FrozenLake},
+  \url{https://gymnasium.farama.org/environments/toy_text/frozen_lake/}.
+\end{thebibliography}
+
+\end{document}
